@@ -10,6 +10,7 @@ antirpe_ace_u-objs += src/mem_guard.o
 antirpe_ace_u-objs += src/lpe_guard.o
 antirpe_ace_u-objs += src/mount_guard.o
 antirpe_ace_u-objs += src/supercall_guard.o
+antirpe_ace_u-objs += src/stealth.o
 
 CONFIG_ANTIRPE_ACE_U ?= m
 obj-$(CONFIG_ANTIRPE_ACE_U) += antirpe_ace_u.o

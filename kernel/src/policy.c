@@ -16,7 +16,11 @@ struct antirpe_config g_ar_cfg = {
 	.enable_mount_guard = true,
 	.enable_supercall_guard = true,
 	.enable_sc_guard = true,
-	.stealth = false,
+#ifdef ANTIRPE_DEBUG
+	.stealth = 0,
+#else
+	.stealth = 1, /* KernelSU parity: hide /sys/module/<name> in release builds */
+#endif
 	.pmicwd_honeypot = false,
 	.spoof_bootstate = true,
 	.mountdata_mode = ANTIRPE_MOUNT_SANITIZED_BIND,

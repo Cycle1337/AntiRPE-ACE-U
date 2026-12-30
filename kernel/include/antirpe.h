@@ -36,8 +36,13 @@ struct antirpe_config {
 	bool enable_supercall_guard;
 	bool enable_sc_guard;
 
-	/* Stealth mode: unlink from module list & sysfs after init (disables rmmod). */
-	bool stealth;
+	/*
+	 * Stealth level:
+	 *   0 = visible to trusted root (still hidden from untrusted callers)
+	 *   1 = KernelSU-parity kobject_del(/sys/module/<name>) + args wipe
+	 *   2 = deep stealth (level 1 + stop_machine list_del_init, disables rmmod)
+	 */
+	int stealth;
 
 	/* Optional honeypot: create benign /proc/pmicwd only if requested explicitly. */
 	bool pmicwd_honeypot;
@@ -134,5 +139,7 @@ int antirpe_mount_init(void);
 void antirpe_mount_exit(void);
 int antirpe_supercall_init(void);
 void antirpe_supercall_exit(void);
+int antirpe_stealth_init(void);
+void antirpe_stealth_exit(void);
 
 #endif /* _ANTIRPE_H */

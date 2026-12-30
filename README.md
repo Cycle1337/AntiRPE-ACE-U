@@ -92,7 +92,8 @@ ddk build --target android15-6.6 -- -C kernel CONFIG_ANTIRPE_ACE_U=m
 | `pmicwd_honeypot` | `0` | 若节点不存在，是否显式创建良性仿真 `/proc/pmicwd` |
 | `protect_root_probes` | `1` | 对非白名单 UID 0 进程同样启用防探测过滤 |
 | `min_app_uid` | `10000` | 判定为普通应用（非可信）的最小 UID |
-| `stealth` | `0` | 置 `1` 后在 init 完成时从模块链表和 sysfs 摘除自身（不可 `rmmod`） |
+| `stealth` | `1`（Debug 构建为 `0`） | `0`=对可信 root 可见（非可信调用者仍被过滤），`1`=与 KernelSU 一致的 `kobject_del(/sys/module/<name>)` + 原地清零模块参数（release 默认），`2`=深度隐藏（在 `1` 基础上通过 `stop_machine()` 摘除 `THIS_MODULE->list`，彻底隐身于 `/proc/modules`/`/proc/kallsyms`/`lsmod`，不可 `rmmod`） |
+| `block_modules` | `""` | 与 KernelSU `module_blacklist` 一致，逗号分隔的模块名（下划线格式，如 `ktool_drv,foo_mod`），直接并入内核原生黑名单提前阻止加载 |
 | `target_comms` | `""` | 逗号分隔的额外重点监控进程名片段 |
 | `allow_comms` | `""` | 逗号分隔的受信任进程名片段（如管理器进程） |
 | `protected_mods` | `""` | 逗号分隔的额外隐藏模块名 |
@@ -102,12 +103,13 @@ ddk build --target android15-6.6 -- -C kernel CONFIG_ANTIRPE_ACE_U=m
 ### 加载示例
 
 ```bash
-# 安全测试模式（支持 rmmod）
+# 默认模式（KernelSU 同款隐藏 /sys/module 并清零参数缓冲区）
 insmod android15-6.6_antirpe_ace_u.ko
 
-# 生产隐蔽模式（自定义白名单与额外隐藏模块）
+# 深度隐身模式（额外摘除 modules 链表，并并入内核原生 module_blacklist）
 insmod android15-6.6_antirpe_ace_u.ko \
-  stealth=1 \
+  stealth=2 \
+  block_modules=example_ktool \
   mountdata_mode=2 \
   allow_comms=my_mgr \
   protected_mods=example_mod \

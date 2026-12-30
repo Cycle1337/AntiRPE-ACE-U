@@ -9,6 +9,7 @@
 #include <linux/version.h>
 
 #include "antirpe.h"
+#include "antirpe_stealth.h"
 
 /*
  * Workaround for android12-5.10 GKI vs third-party toolchain mismatch where
@@ -62,8 +63,8 @@ MODULE_PARM_DESC(supercall_guard, "Cloak APatch SuperKey (truncate/45) and prctl
 module_param_named(sc_guard, g_ar_cfg.enable_sc_guard, bool, 0);
 MODULE_PARM_DESC(sc_guard, "Enable anti-side-channel filters for modules/kallsyms/kprobes/kmsg (default: 1)");
 
-module_param_named(stealth, g_ar_cfg.stealth, bool, 0);
-MODULE_PARM_DESC(stealth, "Unlink module from /proc/modules & sysfs after init (disables rmmod, default: 0)");
+module_param_named(stealth, g_ar_cfg.stealth, int, 0);
+MODULE_PARM_DESC(stealth, "0=visible, 1=KernelSU-style sysfs hide (default in release), 2=deep list unlink");
 
 module_param_named(pmicwd_honeypot, g_ar_cfg.pmicwd_honeypot, bool, 0);
 MODULE_PARM_DESC(pmicwd_honeypot, "Create benign /proc/pmicwd honeypot if absent (default: 0)");
@@ -90,38 +91,6 @@ module_param_string(protected_keywords, g_ar_cfg.protected_keywords_raw,
 		    sizeof(g_ar_cfg.protected_keywords_raw), 0);
 module_param_string(protected_phys, g_ar_cfg.protected_phys_raw,
 		    sizeof(g_ar_cfg.protected_phys_raw), 0);
-
-static bool is_unlinked;
-
-unsigned long antirpe_self_module_size(void)
-{
-	struct module *m = THIS_MODULE;
-	unsigned long total = 0;
-
-	if (!m)
-		return 0;
-
-#if ANTIRPE_HAVE_MOD_MEM
-	{
-		int t;
-		for (t = 0; t < MOD_MEM_NUM_TYPES; t++)
-			total += m->mem[t].size;
-	}
-#else
-	total = m->core_layout.size + m->init_layout.size;
-#endif
-	return total;
-}
-
-static void stealth_unlink_self(void)
-{
-	if (is_unlinked || !THIS_MODULE)
-		return;
-
-	list_del_init(&THIS_MODULE->list);
-	kobject_del(&THIS_MODULE->mkobj.kobj);
-	is_unlinked = true;
-}
 
 static int __init antirpe_real_init(void)
 {
@@ -153,9 +122,7 @@ static int __init antirpe_real_init(void)
 	antirpe_lpe_init();
 	antirpe_mount_init();
 	antirpe_supercall_init();
-
-	if (g_ar_cfg.stealth)
-		stealth_unlink_self();
+	antirpe_stealth_init();
 
 	ar_dbg("initialized v%s (stealth=%d mount_mode=%d)\n",
 	       ANTIRPE_VERSION_STR, g_ar_cfg.stealth, g_ar_cfg.mountdata_mode);
@@ -168,8 +135,29 @@ err_policy:
 	return ret;
 }
 
+unsigned long antirpe_self_module_size(void)
+{
+	struct module *m = THIS_MODULE;
+	unsigned long total = 0;
+
+	if (!m)
+		return 0;
+
+#if ANTIRPE_HAVE_MOD_MEM
+	{
+		int t;
+		for (t = 0; t < MOD_MEM_NUM_TYPES; t++)
+			total += m->mem[t].size;
+	}
+#else
+	total = m->core_layout.size + m->init_layout.size;
+#endif
+	return total;
+}
+
 static void __exit antirpe_exit(void)
 {
+	antirpe_stealth_exit();
 	antirpe_supercall_exit();
 	antirpe_mount_exit();
 	antirpe_lpe_exit();
