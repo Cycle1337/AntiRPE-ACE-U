@@ -41,24 +41,28 @@
 #define ANTIRPE_HAVE_MOD_MEM 0
 #endif
 
-/* VMA flag mutator helper introduced in Linux 6.3. */
+/* VMA flag mutator helper introduced in Linux 6.3 (vm_flags_t too). */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
 static inline void antirpe_vm_flags_set(struct vm_area_struct *vma, vm_flags_t flags)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
 	vm_flags_set(vma, flags);
-#else
-	vma->vm_flags |= flags;
-#endif
 }
 
 static inline void antirpe_vm_flags_clear(struct vm_area_struct *vma, vm_flags_t flags)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
 	vm_flags_clear(vma, flags);
-#else
-	vma->vm_flags &= ~flags;
-#endif
 }
+#else
+static inline void antirpe_vm_flags_set(struct vm_area_struct *vma, unsigned long flags)
+{
+	vma->vm_flags |= flags;
+}
+
+static inline void antirpe_vm_flags_clear(struct vm_area_struct *vma, unsigned long flags)
+{
+	vma->vm_flags &= ~flags;
+}
+#endif
 
 /* Safe task comm snapshot avoiding deprecated helpers across 5.10 ~ 6.18. */
 static inline void antirpe_get_comm(char buf[TASK_COMM_LEN], struct task_struct *tsk)

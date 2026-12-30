@@ -14,6 +14,7 @@
 #include <linux/anon_inode.h>
 #include <linux/kdev_t.h>
 #include <linux/kcmp.h>
+#include <uapi/linux/kcmp.h>
 #include <linux/ioctl.h>
 #include <linux/mutex.h>
 #include <linux/errno.h>
@@ -22,6 +23,7 @@
 #include "antirpe_fops.h"
 #include "antirpe_drm.h"
 #include "antirpe_syscall.h"
+#include "antirpe_symbols.h"
 
 #define ANTIRPE_DECOY_MAX_BYTES (16UL * 1024 * 1024)
 #define ANTIRPE_DEFAULT_W       1080
@@ -30,6 +32,8 @@
 
 static antirpe_syscall_fn_t orig_pidfd_getfd;
 static antirpe_syscall_fn_t orig_kcmp;
+static const struct file_operations *ar_pidfd_fops;
+static const struct file_operations *ar_pidfs_fops;
 
 static void drm_decoy_dtor(struct antirpe_file_ctx *ctx)
 {
@@ -426,17 +430,27 @@ int antirpe_drm_install_shadow_fd(struct file *target_file, pid_t target_tgid,
 	return new_fd;
 }
 
-/* Look up target task from a caller's pidfd without touching unexported helpers. */
+/*
+ * Look up target task from a caller's pidfd safely across 5.10 ~ 6.18.
+ * Linux 5.10-6.9 uses anon_inode pidfd_fops + file->private_data.
+ * Linux 6.10+ uses pidfs_file_operations + file_inode(file)->i_private.
+ */
 static struct task_struct *task_from_pidfd(int pidfd)
 {
 	struct file *f;
-	struct pid *pid;
+	struct pid *pid = NULL;
 	struct task_struct *tsk = NULL;
 
 	f = fget(pidfd);
 	if (!f)
 		return NULL;
-	pid = (struct pid *)f->private_data;
+
+	if (ar_pidfs_fops && f->f_op == ar_pidfs_fops) {
+		pid = (struct pid *)file_inode(f)->i_private;
+	} else if (ar_pidfd_fops && f->f_op == ar_pidfd_fops) {
+		pid = (struct pid *)f->private_data;
+	}
+
 	if (pid)
 		tsk = get_pid_task(pid, PIDTYPE_TGID);
 	fput(f);
@@ -449,20 +463,26 @@ static struct file *dup_remote_file_ro(struct task_struct *target, int target_fd
 	struct fdtable *fdt;
 	struct file *f = NULL;
 
-	files = get_files_struct(target);
-	if (!files)
+	if (target_fd < 0)
 		return NULL;
 
-	spin_lock(&files->file_lock);
-	fdt = files_fdtable(files);
-	if (target_fd >= 0 && (unsigned int)target_fd < fdt->max_fds) {
-		f = rcu_dereference_protected(fdt->fd[target_fd],
-					      lockdep_is_held(&files->file_lock));
-		if (f && !atomic_long_inc_not_zero(&f->f_count))
-			f = NULL;
+	task_lock(target);
+	files = target->files;
+	if (files) {
+		rcu_read_lock();
+		fdt = files_fdtable(files);
+		if ((unsigned int)target_fd < fdt->max_fds) {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 8, 0)
+			f = get_file_rcu(&fdt->fd[target_fd]);
+#else
+			f = rcu_dereference(fdt->fd[target_fd]);
+			if (f && !atomic_long_inc_not_zero(&f->f_count))
+				f = NULL;
+#endif
+		}
+		rcu_read_unlock();
 	}
-	spin_unlock(&files->file_lock);
-	put_files_struct(files);
+	task_unlock(target);
 	return f;
 }
 
@@ -540,6 +560,12 @@ int antirpe_drm_init(void)
 {
 	if (!g_ar_cfg.enable_drm_guard)
 		return 0;
+
+	ar_pidfs_fops = (const struct file_operations *)
+		antirpe_lookup_symbol("pidfs_file_operations");
+	ar_pidfd_fops = (const struct file_operations *)
+		antirpe_lookup_symbol("pidfd_fops");
+
 #ifdef __NR_pidfd_getfd
 	antirpe_syscall_hook(__NR_pidfd_getfd, antirpe_sys_pidfd_getfd, &orig_pidfd_getfd);
 #endif

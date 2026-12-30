@@ -17,6 +17,10 @@
 struct antirpe_core_syms g_ar_syms;
 
 typedef unsigned long (*kallsyms_lookup_name_t)(const char *name);
+typedef const char *(*kallsyms_lookup_t)(unsigned long addr,
+					 unsigned long *symbolsize,
+					 unsigned long *offset,
+					 char **modname, char *namebuf);
 typedef int (*kallsyms_on_each_match_t)(int (*fn)(void *, unsigned long),
 					const char *name, void *data);
 #if ANTIRPE_KALLSYMS_CB_NO_MOD
@@ -29,6 +33,7 @@ typedef int (*kallsyms_on_each_t)(int (*fn)(void *, const char *,
 #endif
 
 static kallsyms_lookup_name_t kln_fn;
+static kallsyms_lookup_t klookup_fn;
 static kallsyms_on_each_match_t koem_fn;
 static kallsyms_on_each_t koe_fn;
 
@@ -96,9 +101,18 @@ unsigned long __nocfi antirpe_lookup_kernel_symbol(const char *name)
 		return 0;
 
 	/* Reject module-owned symbols when looking strictly for vmlinux symbols. */
-	kallsyms_lookup(addr, NULL, NULL, &modname, buf);
-	if (unlikely(modname))
-		return 0;
+	if (klookup_fn) {
+		klookup_fn(addr, NULL, NULL, &modname, buf);
+		if (unlikely(modname))
+			return 0;
+	} else if (g_ar_syms.stext && g_ar_syms.etext) {
+		if (addr < g_ar_syms.stext || addr >= g_ar_syms.etext) {
+			/* Allow .rodata/.data core symbols (e.g. sys_call_table). */
+			if (!(g_ar_syms.rodata_start && g_ar_syms.rodata_end &&
+			      addr >= g_ar_syms.rodata_start && addr < g_ar_syms.rodata_end))
+				return 0;
+		}
+	}
 
 	return addr;
 }
@@ -386,7 +400,8 @@ int __init antirpe_symbols_init(void)
 		return -ENOENT;
 	}
 
-	/* Bootstrap walkers first so batch lookup stays fast on 5.10~6.18. */
+	/* Bootstrap walkers and lookup helper first (no EXPORT_SYMBOL reliance). */
+	klookup_fn = (kallsyms_lookup_t)antirpe_lookup_symbol("kallsyms_lookup");
 	koe_fn = (kallsyms_on_each_t)antirpe_lookup_symbol("kallsyms_on_each_symbol");
 #if ANTIRPE_HAVE_MATCH_SYMBOL
 	koem_fn = (kallsyms_on_each_match_t)antirpe_lookup_symbol("kallsyms_on_each_match_symbol");
