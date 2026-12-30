@@ -1,0 +1,16 @@
+*.o
+*.ko
+*.mod
+*.mod.c
+*.mod.o
+*.cmd
+*.order
+*.symvers
+*.dwo
+.tmp_versions/
+out/
+dist/
+kernel/check_symbol
+compile_commands.json
+.vscode/
+.DS_Store

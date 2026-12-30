@@ -1,0 +1,17 @@
+config ANTIRPE_ACE_U
+	tristate "AntiRPE-ACE-U stealth hardening module"
+	depends on ARM64 && KALLSYMS && KPROBES
+	default m
+	help
+	  Deceptive defensive kernel module protecting Android GKI 5.10-6.18
+	  graphics stacks and kernel interfaces against unauthorized DRM
+	  framebuffer capture, process memory patching, raw block remounting,
+	  /proc/pmicwd ktool probes, and SuperCall oracle detection.
+
+config ANTIRPE_DEBUG
+	bool "Enable AntiRPE-ACE-U debug logging"
+	depends on ANTIRPE_ACE_U
+	default n
+	help
+	  Emit debug messages to the kernel ring buffer. Keep disabled in
+	  stealth/production builds to avoid dmesg side channels.

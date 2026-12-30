@@ -1,0 +1,64 @@
+name: Build AntiRPE-ACE-U Kernel Module (DDK)
+
+on:
+  workflow_call:
+    inputs:
+      kmi:
+        description: 'Android GKI KMI version'
+        required: true
+        type: string
+      ddk_release:
+        description: 'Ylarod ddk-min release tag'
+        required: false
+        default: '20261202'
+        type: string
+      debug_build:
+        description: 'Enable CONFIG_ANTIRPE_DEBUG=y'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  build-ko:
+    name: Build antirpe_ace_u.ko (${{ inputs.kmi }})
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/ylarod/ddk-min:${{ inputs.kmi }}-${{ inputs.ddk_release }}
+      options: --privileged
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Build arm64 LKM
+        env:
+          DEBUG_BUILD: ${{ inputs.debug_build }}
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE" || true
+
+          cd kernel
+          echo "=== Building antirpe_ace_u.ko for KMI: ${{ inputs.kmi }} ==="
+
+          EXTRA_ARGS=""
+          if [ "$DEBUG_BUILD" = "true" ]; then
+            EXTRA_ARGS="CONFIG_ANTIRPE_DEBUG=y"
+          fi
+
+          CONFIG_ANTIRPE_ACE_U=m CC=clang make $EXTRA_ARGS
+
+          OUT_DIR=/github/workspace/out/aarch64
+          mkdir -p "$OUT_DIR"
+          OUTPUT_NAME="${{ inputs.kmi }}_antirpe_ace_u.ko"
+          cp antirpe_ace_u.ko "$OUT_DIR/$OUTPUT_NAME"
+
+          echo "Size before strip: $(du -h "$OUT_DIR/$OUTPUT_NAME" | cut -f1)"
+          llvm-strip -d "$OUT_DIR/$OUTPUT_NAME"
+          echo "Size after strip:  $(du -h "$OUT_DIR/$OUTPUT_NAME" | cut -f1)"
+          ls -lh "$OUT_DIR/$OUTPUT_NAME"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aarch64-${{ inputs.kmi }}-lkm
+          path: /github/workspace/out/aarch64/${{ inputs.kmi }}_antirpe_ace_u.ko

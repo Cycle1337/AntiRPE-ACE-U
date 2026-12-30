@@ -1,0 +1,42 @@
+antirpe_ace_u-objs := src/core.o
+antirpe_ace_u-objs += src/policy.o
+antirpe_ace_u-objs += src/symbols.o
+antirpe_ace_u-objs += src/patch_arm64.o
+antirpe_ace_u-objs += src/syscall_hook.o
+antirpe_ace_u-objs += src/fops_wrap.o
+antirpe_ace_u-objs += src/sidechannel.o
+antirpe_ace_u-objs += src/drm_guard.o
+antirpe_ace_u-objs += src/mem_guard.o
+antirpe_ace_u-objs += src/lpe_guard.o
+antirpe_ace_u-objs += src/mount_guard.o
+antirpe_ace_u-objs += src/supercall_guard.o
+
+CONFIG_ANTIRPE_ACE_U ?= m
+obj-$(CONFIG_ANTIRPE_ACE_U) += antirpe_ace_u.o
+
+ifneq ($(KBUILD_EXTMOD),)
+ifneq ($(srcroot),)
+AR_KERNEL_DIR := $(srcroot)
+endif
+endif
+ifndef AR_KERNEL_DIR
+ifeq ($(filter /%,$(src)),)
+AR_KERNEL_DIR := $(srctree)/$(src)
+else
+AR_KERNEL_DIR := $(src)
+endif
+endif
+
+ccflags-y += -I$(AR_KERNEL_DIR)/include
+ccflags-y += -Wno-strict-prototypes -Wno-missing-prototypes
+ccflags-y += -Wno-declaration-after-statement -Wno-unused-function
+ccflags-y += -Wno-builtin-macro-redefined -U__FILE__ -D__FILE__='""'
+
+ifeq ($(CONFIG_ANTIRPE_DEBUG),y)
+ccflags-y += -DANTIRPE_DEBUG=1
+endif
+
+# Detect __flush_dcache_area (android12-5.10) vs dcache_clean_inval_poc (android13-5.10+)
+AR_NEW_DCACHE_FLUSH := $(shell grep -q __flush_dcache_area $(srctree)/arch/arm64/include/asm/cacheflush.h 2>/dev/null ; echo $$?)
+$(info -- ANTIRPE_NEW_DCACHE_FLUSH: $(AR_NEW_DCACHE_FLUSH))
+ccflags-y += -DANTIRPE_NEW_DCACHE_FLUSH=$(AR_NEW_DCACHE_FLUSH)

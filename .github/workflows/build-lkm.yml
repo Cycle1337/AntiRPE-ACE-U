@@ -1,0 +1,58 @@
+name: Build LKM Matrix (5.10 - 6.18)
+
+on:
+  workflow_call:
+    inputs:
+      debug_build:
+        description: 'Build with CONFIG_ANTIRPE_DEBUG=y'
+        required: false
+        default: false
+        type: boolean
+      ddk_release:
+        description: 'Override Ylarod ddk-min release tag'
+        required: false
+        default: '20261202'
+        type: string
+  push:
+    branches: [ main ]
+    paths:
+      - 'kernel/**'
+      - '.github/workflows/**'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'kernel/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+    inputs:
+      debug_build:
+        description: 'Build with CONFIG_ANTIRPE_DEBUG=y'
+        required: false
+        default: false
+        type: boolean
+      ddk_release:
+        description: 'Override Ylarod ddk-min release tag'
+        required: false
+        default: '20261202'
+        type: string
+
+jobs:
+  build-lkm:
+    strategy:
+      fail-fast: false
+      matrix:
+        kmi:
+          - android12-5.10
+          - android13-5.10
+          - android13-5.15
+          - android14-5.15
+          - android14-6.1
+          - android15-6.6
+          - android16-6.12
+          - android17-6.18-kg5
+          - android17-6.18-kg6
+    uses: ./.github/workflows/ddk-lkm.yml
+    with:
+      kmi: ${{ matrix.kmi }}
+      ddk_release: ${{ inputs.ddk_release || '20261202' }}
+      debug_build: ${{ inputs.debug_build || false }}
