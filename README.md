@@ -10,6 +10,29 @@
 
 ---
 
+## 总体架构
+
+模块保持**零驻留 kprobe、零内核 `.text` 内联补丁、零全局 `.rodata` `file_operations` 篡改**，仅通过 `fixmap` 原子重定向少量 `sys_call_table` 槽位，并在打开文件后按单个 `struct file` 实例克隆替换 `f_op`：
+
+```mermaid
+flowchart TD
+    U["用户态调用方"] --> SCT["sys_call_table 轻量分流 (零 .text 补丁)"]
+    SCT --> C{"可信系统进程 / 白名单?"}
+    C -- "是" --> REAL["原生内核路径 (零行为改变)"]
+    C -- "否" --> SW["按威胁面透明路由"]
+
+    SW --> DRM["pidfd_getfd / kcmp / DRM card* — 真实 dentry 影子 fd + 渐变诱饵帧缓冲"]
+    SW --> MEM["process_vm_* / ptrace / /proc/pid/mem — CoW 影子写入层 (回读自洽)"]
+    SW --> LPE["/proc/pmicwd / /dev/mem / /proc/kcore — 命令吸收 + 等开销掩码擦除"]
+    SW --> MNT["mount / move_mount — 只读 bind 已净化挂载点 / -EBUSY"]
+    SW --> SC["__NR_truncate(45) / prctl — 清零魔数并走原生慢路径 (同耗时)"]
+    SW --> FLT["modules / kallsyms / kprobes / kmsg / cmdline — 单 file 克隆 f_op 脱敏"]
+
+    INIT["module_init"] --> ST["KernelSU 同款隐藏模块 (stealth=1/2) — kobject_del + 参数清零 + 可选链表摘除 + module_blacklist"]
+```
+
+---
+
 ## 核心防御矩阵
 
 | 威胁类别 | 覆盖行为 | 传统防御（易暴露） | AntiRPE-ACE-U 欺骗式防御 |
@@ -115,6 +138,48 @@ insmod android15-6.6_antirpe_ace_u.ko \
   protected_mods=example_mod \
   protected_phys=0x80000000:0x80004000
 ```
+
+---
+
+## 目录结构
+
+```text
+AntiRPE-ACE-U/
+├── .github/workflows/
+│   ├── build-lkm.yml          # 9 个 Android GKI KMI 矩阵构建入口
+│   ├── ddk-lkm.yml            # 基于 ghcr.io/ylarod/ddk-min 的复用编译流程
+│   └── release.yml            # tag 触发 Release 打包与 SHA256SUMS 生成
+└── kernel/
+    ├── Kbuild / Makefile / Kconfig
+    ├── tools/check_symbol.c   # 校验 vmlinux 未解析符号与 __versions == 0
+    ├── include/               # 跨版本兼容层与各子系统接口定义
+    └── src/
+        ├── core.c             # init/exit、参数注册、A12-5.10 stackprotector 兼容
+        ├── policy.c           # 目标分类、白名单、物理区间解析、诱饵帧生成
+        ├── symbols.c          # 一次性 kprobe 引导与批量 kallsyms 解析
+        ├── patch_arm64.c      # init_mm 页表遍历 + fixmap 原子写 .rodata
+        ├── syscall_hook.c     # sys_call_table 挂接与基线还原表
+        ├── fops_wrap.c        # 按单个 struct file 克隆替换 f_op
+        ├── sidechannel.c      # 等开销掩码擦除、proc/kmsg/syslog 脱敏
+        ├── drm_guard.c        # DRM card* 影子 fd、kcmp 一致性、诱饵 mmap
+        ├── mem_guard.c        # CoW 影子写入层与 ptrace 注入阻断
+        ├── lpe_guard.c        # /proc/pmicwd、/dev/mem、/proc/kcore、模块加载限制
+        ├── mount_guard.c      # mountdata 净化 bind-mount / -EBUSY
+        ├── supercall_guard.c  # APatch SuperKey 与 prctl 魔数慢路径伪装
+        └── stealth.c          # KernelSU 同款隐藏模块与原生 module_blacklist 注入
+```
+
+---
+
+## 验收自检清单
+
+1. 先用 `stealth=0` 在测试机加载，确认显示输出正常、`rmmod antirpe_ace_u` 可干净卸载且无 `dmesg` 报错。
+2. 验证非可信进程：
+   - 对 `surfaceflinger` 的 `pidfd_getfd` 返回的 `/proc/self/fd/N` 仍指向真实 `/dev/dri/card*`，`mmap` 返回中性渐变诱饵帧；
+   - 对 `surfaceflinger` 写入后同一进程回读结果一致，目标进程自身未受影响；
+   - `syscall(45, "badkey", 0x1000, ...)` 返回 `-ENOENT` / `-EFAULT`，与原生内核语义一致；
+   - `/proc/modules`、`/proc/kallsyms`、`/dev/kmsg` 不包含受保护模块名与关键词。
+3. 切换默认 `stealth=1` 或 `stealth=2` 后确认 `/sys/module/antirpe_ace_u` 已消失（`stealth=2` 下 `/proc/modules` 亦不再列出）。
 
 ---
 
