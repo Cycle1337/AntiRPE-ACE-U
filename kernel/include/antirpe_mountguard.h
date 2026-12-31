@@ -5,7 +5,7 @@
 #include <linux/types.h>
 
 /*
- * Neutralizes `mountdata` attacks that remount /dev/block/* (or dm-*, loop*)
+ * Neutralizes `mountdata` attacks that remount /dev/block/... (or dm-*, loop*)
  * partitions into app-private directories to bypass VFS/KernelSU/SUSFS hiding.
  *
  * Modes (configured via module_param `mountdata_mode`):

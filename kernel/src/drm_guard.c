@@ -11,7 +11,6 @@
 #include <linux/pid.h>
 #include <linux/sched.h>
 #include <linux/sched/task.h>
-#include <linux/anon_inode.h>
 #include <linux/kdev_t.h>
 #include <linux/kcmp.h>
 #include <uapi/linux/kcmp.h>

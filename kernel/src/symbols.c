@@ -34,7 +34,9 @@ typedef int (*kallsyms_on_each_t)(int (*fn)(void *, const char *,
 
 static kallsyms_lookup_name_t kln_fn;
 static kallsyms_lookup_t klookup_fn;
+#if ANTIRPE_HAVE_MATCH_SYMBOL
 static kallsyms_on_each_match_t koem_fn;
+#endif
 static kallsyms_on_each_t koe_fn;
 
 /*
