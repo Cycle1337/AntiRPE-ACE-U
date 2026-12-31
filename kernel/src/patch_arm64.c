@@ -113,7 +113,7 @@ static int patch_rodata_nosync(void *dst, const void *src, size_t len, int flags
 	if (err)
 		return err;
 
-	map = set_fixmap_offset(FIX_TEXT_POKE0, phy);
+	map = (void *)set_fixmap_offset(FIX_TEXT_POKE0, phy);
 	ret = (int)copy_to_kernel_nofault(map, src, len);
 	clear_fixmap(FIX_TEXT_POKE0);
 

@@ -41,8 +41,8 @@
 #define ANTIRPE_HAVE_MOD_MEM 0
 #endif
 
-/* VMA flag mutator helper introduced in Linux 6.3 (vm_flags_t too). */
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+/* VMA flag mutator helper: Android backported vm_flags_set() to android14-6.1. */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
 static inline void antirpe_vm_flags_set(struct vm_area_struct *vma, vm_flags_t flags)
 {
 	vm_flags_set(vma, flags);
@@ -64,7 +64,7 @@ static inline void antirpe_vm_flags_clear(struct vm_area_struct *vma, unsigned l
 }
 #endif
 
-/* Safe task comm snapshot avoiding deprecated helpers across 5.10 ~ 6.18. */
+/* Safe task comm snapshot avoiding READ_ONCE() array issues across 5.10 ~ 6.18. */
 static inline void antirpe_get_comm(char buf[TASK_COMM_LEN], struct task_struct *tsk)
 {
 	if (!tsk) {
@@ -72,7 +72,7 @@ static inline void antirpe_get_comm(char buf[TASK_COMM_LEN], struct task_struct 
 		return;
 	}
 	rcu_read_lock();
-	strscpy(buf, READ_ONCE(tsk->comm), TASK_COMM_LEN);
+	strscpy(buf, tsk->comm, TASK_COMM_LEN);
 	rcu_read_unlock();
 }
 
