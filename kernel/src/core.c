@@ -20,7 +20,7 @@
 #include <linux/stackprotector.h>
 unsigned long __stack_chk_guard __ro_after_init __attribute__((visibility("hidden")));
 
-__attribute__((no_stack_protector)) static void __init ar_init_stack_canary(void)
+__attribute__((no_stack_protector)) __used void __init ar_init_stack_canary(void)
 {
 	unsigned long canary;
 
@@ -30,7 +30,7 @@ __attribute__((no_stack_protector)) static void __init ar_init_stack_canary(void
 	__stack_chk_guard = canary;
 }
 
-static int __init antirpe_real_init(void);
+__used int __init antirpe_real_init(void);
 
 __attribute__((naked)) int __init antirpe_init_entry(void)
 {
@@ -92,7 +92,7 @@ module_param_string(protected_keywords, g_ar_cfg.protected_keywords_raw,
 module_param_string(protected_phys, g_ar_cfg.protected_phys_raw,
 		    sizeof(g_ar_cfg.protected_phys_raw), 0);
 
-static int __init antirpe_real_init(void)
+__used int __init antirpe_real_init(void)
 {
 	int ret;
 
